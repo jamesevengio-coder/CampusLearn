@@ -164,6 +164,7 @@ test('registration approval invoices once; drafts stay private until release', a
 
   const request = (await get(adminCookie)).requests.find((x) => x.student === ids.studentOne)
   assert.ok(request)
+  assert.ok(request.choices.includes(ids.LAN101), `registration should include LAN101: ${JSON.stringify(request.choices)}`)
   const approved = await api(adminCookie, {
     action: 'reviewBlocks', student: ids.studentOne, status: 'Approved',
   })
