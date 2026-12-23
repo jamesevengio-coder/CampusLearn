@@ -1,0 +1,39 @@
+# CampusLearn Academic workflow
+
+The latest Academic update is already integrated in this repository.
+
+People > Add person creates student, lecturer or admin accounts. Edit changes name, role or email. Students already enrolled need separate staff accounts. Reassign lecturers' courses before changing their role. Suspend blocks login.
+
+Modular teaching
+1. Admin > Academics: create a faculty, department and programme if needed.
+2. Student records: confirm the current semester and dates. Start a semester only once. Creating another switches the active semester for everyone. Missing identifiers are assigned automatically. Existing student numbers use the same stored value as before.
+3. Programme enrollment: select the student, programme, intake, year and semester. This sets the student's current academic details. Repeat for each semester. Intake is descriptive. Students on the same programme, study year and semester share a schedule.
+4. Course units: create a unit or reuse an existing base unit such as LAN. Unassigned units can be scheduled under any programme. Staff accounts must have the Lecturer role to teach a module.
+5. Modules: assign each unit a code, credits, lecturer, type and inclusive start and finish dates. Example: LAN from 1–21 September, then Statistics from 22 September–12 October. Use dates inside the semester. No overlapping blocks in the same cohort. Gaps are allowed. Complete the schedule before accepting registrations. The schedule locks for a cohort with pending or approved requests. Pending requests can be returned.
+6. Student > Registration: confirm core modules, select electives and submit. Admin > Registration: approve or return with feedback. Students can resubmit. Approved registrations are locked. Students see their approved schedule under Modules. My course units also keeps earlier enrollments. Old free-text registration records do not become module approvals.
+7. Each scheduled teaching block is a new class with its own roster and assessments. Choose the class with the semester and code when posting notes, assignments, quizzes, exams and class times. No prior coursework is copied. Class and exam dates must fit the block. Students can read approved materials outside teaching dates. See the result rules below for automatic CGPA and completed units.
+8. For local use. To revert, stop the server and copy the backup's source files to their original locations. Keep a separate copy of the latest database before restoring an earlier database, as restoration discards later changes.
+
+Automatic student records and statements
+Student accounts get a unique local CL- number. First programme enrollment generates REG-YYYY- using the first recorded semester's start year and the account ID. Existing nonempty identifiers are retained. An administrator can replace these with official numbers. New records and existing students are synchronized on setup. The latest enrollment supplies faculty, department, programme, study year and semester. Entry year uses the first intake year or semester start year, unless an administrator supplies an override. Campus, sponsorship and study mode require verified input. Students supply their own personal details and photo. Profile fields are self-reported, not identity verification.
+
+Under Financial statement select the student and expand Record a charge or payment. Entries are posted to the active semester even when viewing another period. Reference is optional but cannot repeat for that student. Payments are manually recorded. No bank integration. Local permit checks use the active policy. Semesters follow creation order. The opening balance includes earlier charges less earlier payments, including credit. All semesters shows each entry once. Print or save PDF uses browser printing.
+
+Local testing only. The database, backups and exported records may contain personal data. Use test accounts and protect the files.
+
+ACADEMIC AND LECTURER WORKFLOW
+This is a local prototype. Use sample data. The example rules are editable and have no official university status. Keep backups private.
+
+Administrator
+1. Set the semester, programme, teaching blocks and lecturer accounts. Under Fee & grade policy select the semester and programme. Review the sample bands and choose the tuition (UGX), payment threshold, coursework weight, pass mark, semesters per year and programme duration. Grade bands use comma-separated minimum:label:points triples in descending order, ending at zero. Choose bands consistent with the pass mark. Activate only after checking values.
+2. Approval of registration posts one tuition charge per student and term. Activating a policy also covers already approved registrations. Zero tuition generates no charge. If an earlier charge exists, review the statement and enter any missing amount manually before accepting the existing charges. Review prior charges during the current semester. Acceptance records that the ledger already includes tuition. Do not manually bill the same tuition again. Tuition locks after invoices are created. Rules lock after grading begins.
+3. Exam permit requires approved registration, a policy and coverage of the configured percentage of semester charges plus the signed opening balance. Minimum UGX payment rounds up. A positive balance can remain at thresholds below 100%. The student can print the local permit once an exam is scheduled in an enrolled module. A permit does not grant outside exam access. Payments remain manually recorded.
+4. Use Result review to approve each submission or return it with a note. Released results are locked. Ordinary assignment scores and quiz feedback remain visible separately. Only released final marks enter the transcript.
+5. Use Progression after starting the next semester. The system recommends the next level from the previous semester's rules. Confirm advancement when all registered modules have released passing results. Completion review is manual and must check the full curriculum. For retakes, enroll the student for the new semester and approve registration. Schedule another offering of the same base unit before locking its cohort. If the retake is already in the student's registered modules, grade that offering. Otherwise assign a matching non-overlapping offering in Progression. A retake requires normal semester registration.
+
+Lecturer
+Use the assigned module with its semester and unit code. Original unblocked course groups retain their materials and earlier coursework but have no final gradebook. My students lists enrolled students, numbers and contact emails. Attendance stores one daily roll per class. Late counts as present and excused sessions are excluded. Class analytics shows submission counts, attendance and provisional marks. Print from the class list or report.
+Use Materials, Assignments, Grading, Examinations, My timetable and Class notices for teaching. Under Gradebook review each coursework suggestion. It is the simple mean of graded assignments and attempted quiz questions. Missing work is excluded. Enter or override coursework and enter the exam score, both out of 100. Select Submit for approval when ready. Submitted marks are locked until returned. Review returned items in their teaching group.
+
+Student
+Exam permit shows registration and payment checks. Transcript shows released module marks, semester GPA and CGPA. Final marks are weighted percentages rounded to two decimals. Semester GPA uses the credit-weighted points of released attempts in the term. CGPA uses the latest released attempt per programme and base unit across recorded study. Earlier grades remain on the transcript. Previous manually entered CGPA and completion count are preserved as fallback only until a released result exists. Importing historical aggregate averages into the calculation is not supported. Progression is based on recorded modules only. Student copies are not certified transcripts.
