@@ -179,6 +179,11 @@ test('registration approval invoices once; drafts stay private until release', a
   assert.equal(ledger.length, 1)
   assert.equal(ledger[0].amount, 1500000)
 
+  const lecturerView = await get(lecturerCookie)
+  assert.equal(lecturerView.me?.role, 'Lecturer')
+  assert.ok(lecturerView.courses.some((x) => x.id === ids.LAN101), 'lecturer must own the tested module')
+  assert.ok((await get(adminCookie)).roster.some((x) => x.course === ids.LAN101 && x.student === ids.studentOne), 'approved registration must populate the class roster')
+
   const draft = await api(lecturerCookie, {
     action: 'academic', operation: 'marks', course: ids.LAN101,
     student: ids.studentOne, cw: 80, exam: 70, submit: 'no',
