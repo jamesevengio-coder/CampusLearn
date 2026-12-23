@@ -11,7 +11,7 @@ await build({
   outfile: 'public/app.js',
   define: { 'process.env.NODE_ENV': '"production"' },
 })
-const db = new DatabaseSync('campus.db'),
+const db = new DatabaseSync(process.env.CAMPUS_DB_PATH || 'campus.db'),
   app = express(),
   sessions = new Map()
 const query = (q) => db.prepare(q),
