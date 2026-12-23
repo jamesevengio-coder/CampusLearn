@@ -112,6 +112,11 @@ before(async () => {
   ids.lecturer = state.users.find((x) => x.email === 'lecturer@example.test').id
   ids.studentOne = state.users.find((x) => x.email === 'student1@example.test').id
   ids.studentTwo = state.users.find((x) => x.email === 'student2@example.test').id
+  const admitted = await api(adminCookie, {
+    action: 'admit', student: ids.studentOne, programme: ids.programme,
+    intake: 'Fictional 2026 Intake', level: 1, semester: 1,
+  })
+  assert.equal(admitted.status, 200, JSON.stringify(admitted.data))
 
   for (const [title, code, start, finish] of [
     ['Fictional LAN', 'LAN101', '2026-09-01', '2026-09-21'],
