@@ -40,6 +40,17 @@ const log = (detail) =>
   run('INSERT INTO events(detail,at) VALUES(?,?)', detail, Date.now())
 const token = () => randomBytes(32).toString('hex')
 const port = Number(process.env.PORT || 3000)
+const allowedOrigins = new Set([
+  'http://localhost:' + port,
+  'http://127.0.0.1:' + port,
+])
+// Only trust the current forwarding address, never a browser-supplied host.
+const { CODESPACES, CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN } = process.env
+if (CODESPACES === 'true' && CODESPACE_NAME && GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN) {
+  allowedOrigins.add(
+    `https://${CODESPACE_NAME}-${port}.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}`,
+  )
+}
 app.use(express.static('public'), express.json({ limit: '18mb' }))
 function identity(req) {
   const key = req.headers.cookie?.match(/(?:^|; *)campus=([a-f0-9]+)/)?.[1],
@@ -1339,14 +1350,10 @@ app.all('/api', (req, res) => {
         : [],
     })
   }
-  if (
-    req.method !== 'POST' ||
-    !req.is('application/json') ||
-    !['http://localhost:' + port, 'http://127.0.0.1:' + port].includes(
-      req.headers.origin,
-    )
-  )
-    return fail('Open CampusLearn on localhost.')
+  if (req.method !== 'POST' || !req.is('application/json'))
+    return fail('Expected a JSON POST request.')
+  if (!allowedOrigins.has(req.headers.origin))
+    return fail('Open CampusLearn on localhost or its private Codespaces port.')
   const { action, password = '', role, kind } = req.body
   const field = (k) => String(req.body[k] ?? '').trim()
   const email = field('email').toLowerCase(),
@@ -1398,6 +1405,7 @@ app.all('/api', (req, res) => {
     sessions.set(sid, { id: u.id, until: Date.now() + 28800000 })
     res.cookie('campus', sid, {
       httpOnly: true,
+      secure: req.headers.origin.startsWith('https://'),
       sameSite: 'strict',
       maxAge: 28800000,
     })

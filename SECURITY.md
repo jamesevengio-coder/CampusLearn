@@ -35,7 +35,7 @@ CampusLearn currently runs as a local prototype. It must not be used for real st
 
 ## Current known gaps
 
-The current server implementation uses an in-memory session map, permits student self-registration after initial setup, and binds its listener to 127.0.0.1. These choices are unsuitable for a multi-user hosted deployment. The API also relies on a narrow localhost Origin check rather than a deployment-ready origin and CSRF policy.
+The current server implementation uses an in-memory session map, permits student self-registration after initial setup, and binds its listener to 127.0.0.1. These choices are unsuitable for a multi-user hosted deployment. JSON writes require an exact local origin or the current Codespace's own HTTPS forwarding origin. Keep the forwarded port private in GitHub. The origin check cannot enforce port visibility or replace deployment-level access controls.
 
 These findings are an initial code review, not a complete penetration test. Each control must be verified against the complete application and covered by tests before deployment.
 
