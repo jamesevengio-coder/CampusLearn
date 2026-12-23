@@ -8,12 +8,12 @@ import { join } from 'node:path'
 let directory, server, base, adminCookie, lecturerCookie, studentOneCookie, studentTwoCookie
 let ids = {}
 
-async function api(cookie, body) {
+async function api(cookie, body, origin = base) {
   const response = await fetch(base + '/api', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      origin: base,
+      ...(origin ? { origin } : {}),
       ...(cookie ? { cookie } : {}),
     },
     body: JSON.stringify(body),
@@ -37,10 +37,10 @@ async function account(action, name, email, role) {
   })
   assert.equal(result.status, 200, JSON.stringify(result.data))
 }
-async function login(email) {
+async function login(email, origin = base) {
   const response = await fetch(base + '/api', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin: base },
+    headers: { 'content-type': 'application/json', origin },
     body: JSON.stringify({
       action: 'login',
       email,
@@ -48,7 +48,9 @@ async function login(email) {
     }),
   })
   assert.equal(response.status, 200)
-  return response.headers.get('set-cookie')?.split(';')[0]
+  const cookie = response.headers.get('set-cookie')
+  assert.equal(cookie.includes('; Secure'), origin.startsWith('https:'))
+  return cookie.split(';')[0]
 }
 
 before(async () => {
@@ -60,6 +62,9 @@ before(async () => {
     env: {
       ...process.env,
       PORT: String(port),
+      CODESPACES: 'true',
+      CODESPACE_NAME: 'course-demo',
+      GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: 'forward.example.test',
       CAMPUS_DB_PATH: join(directory, 'test.sqlite'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -76,12 +81,26 @@ before(async () => {
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
-  const setup = await api('', {
+  const setupBody = {
     action: 'setup',
     name: 'Fictional Campus Admin',
     email: 'admin@example.test',
     password: 'Fictional-Test-Password-2026',
-  })
+  }
+  const forwarded = `https://course-demo-${port}.forward.example.test`
+  for (const origin of [
+    null,
+    'https://unrelated.example.test',
+    `https://other-${port}.forward.example.test`,
+    `https://course-demo-${port + 1}.forward.example.test`,
+    forwarded.replace('https:', 'http:'),
+    forwarded + '.example.org',
+  ]) {
+    const rejected = await api('', setupBody, origin)
+    assert.equal(rejected.status, 400, String(origin))
+  }
+  assert.equal((await get('')).setup, true)
+  const setup = await api('', setupBody, forwarded)
   assert.equal(setup.status, 200, JSON.stringify(setup.data))
   adminCookie = await login('admin@example.test')
 
@@ -153,6 +172,17 @@ after(async () => {
     await new Promise((resolve) => server.once('exit', resolve))
   }
   if (directory) await rm(directory, { recursive: true, force: true })
+})
+
+test('login works through the private forwarding origin and localhost', async () => {
+  const { port } = new URL(base)
+  for (const origin of [
+    `https://course-demo-${port}.forward.example.test`,
+    `http://localhost:${port}`,
+  ]) {
+    const cookie = await login('admin@example.test', origin)
+    assert.equal((await get(cookie)).me.role, 'Admin')
+  }
 })
 
 test('academic schedule rejects overlaps but allows consecutive blocks and gaps', () => {
