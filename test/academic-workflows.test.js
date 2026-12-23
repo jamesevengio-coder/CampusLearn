@@ -117,6 +117,11 @@ before(async () => {
     intake: 'Fictional 2026 Intake', level: 1, semester: 1,
   })
   assert.equal(admitted.status, 200, JSON.stringify(admitted.data))
+  const admittedSecond = await api(adminCookie, {
+    action: 'admit', student: ids.studentTwo, programme: ids.programme,
+    intake: 'Fictional 2026 Intake', level: 1, semester: 1,
+  })
+  assert.equal(admittedSecond.status, 200, JSON.stringify(admittedSecond.data))
 
   for (const [title, code, start, finish] of [
     ['Fictional LAN', 'LAN101', '2026-09-01', '2026-09-21'],
@@ -177,6 +182,13 @@ test('registration approval invoices once; drafts stay private until release', a
     action: 'reviewBlocks', student: ids.studentOne, status: 'Approved',
   })
   assert.equal(repeated.status, 400)
+
+  const secondRequest = await api(studentTwoCookie, { action: 'requestBlocks' })
+  assert.equal(secondRequest.status, 200, JSON.stringify(secondRequest.data))
+  const secondApproval = await api(adminCookie, {
+    action: 'reviewBlocks', student: ids.studentTwo, status: 'Approved',
+  })
+  assert.equal(secondApproval.status, 200, JSON.stringify(secondApproval.data))
 
   const ledger = (await get(adminCookie)).portal.filter(
     (x) => x.kind === 'ledger' && x.owner === ids.studentOne && x.entry === 'Charge',
