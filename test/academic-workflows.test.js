@@ -295,3 +295,140 @@ test('registration approval invoices once; drafts stay private until release', a
   assert.equal(oneStudent[0].student, ids.studentOne)
   assert.equal(otherStudent.length, 0)
 })
+
+const password = 'Fictional-Test-Password-2026'
+const settings = (operation, values = {}, cookie = adminCookie) =>
+  api(cookie, { action: 'settings', operation, ...values })
+async function records(kind) {
+  const r = await settings('list', { kind })
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  return r.data.records
+}
+const target = (kind, { id, version }) => ({ kind, id, version, password })
+
+test('admin controls reject students and lecturers, including list and reset', async () => {
+  for (const cookie of [studentOneCookie, lecturerCookie]) {
+    for (const operation of ['list', 'preferences', 'edit', 'remove', 'backup', 'clear', 'reset']) {
+      const r = await settings(operation, { kind: 'history', password, confirmation: 'RESET' }, cookie)
+      assert.equal(r.status, 403)
+    }
+    assert.equal((await api(cookie, { action: 'unit', kind: 'Department', parent: ids.faculty, body: 'A\nB' })).status, 403)
+  }
+  assert.equal((await settings('list', { kind: 'users' })).status, 400)
+})
+
+test('batch departments have one parent and reject duplicates atomically', async () => {
+  const add = (body, parent = ids.faculty) =>
+    api(adminCookie, { action: 'unit', kind: 'Department', parent, body })
+  assert.equal((await add(' History \r\n\nArts\n')).status, 200)
+  assert.equal((await add('New A\narts')).status, 400)
+  assert.equal((await add('New B\nNEW B')).status, 400)
+  assert.equal((await add('New C', ids.department)).status, 400)
+  const units = await records('unit')
+  assert.equal(units.filter(x => x.parent === ids.faculty && ['History','Arts'].includes(x.title)).length, 2)
+  assert.equal(units.some(x => x.title.startsWith('New ')), false)
+  const art = target('unit', units.find(x => x.title === 'Arts'))
+  assert.equal((await settings('edit', { ...art, title: 'Humanities' })).status, 200)
+  assert.equal((await settings('remove', art)).status, 400)
+  const updated = target('unit', (await records('unit')).find(x => x.id === art.id))
+  assert.equal((await settings('remove', { ...updated, password: 'wrong' })).status, 400)
+  assert.equal((await settings('remove', updated)).status, 200)
+  assert.ok(!(await records('unit')).some(x => x.id === art.id))
+  assert.equal((await settings('remove', target('unit',units.find(x=>x.id===ids.faculty)))).status, 400)
+})
+
+test('preserve academic dependencies and invoices, correct manual payments', async () => {
+  for (const [kind,id] of [['term',ids.term],['course',ids.LAN101],['account',ids.studentOne]]) {
+    const row = (await records(kind)).find(x => x.id === id)
+    assert.equal((await settings('remove',target(kind,row))).status,400)
+  }
+  const bill = (await records('ledger')).find(x => x.owner === ids.studentOne && x.entry === 'Charge')
+  assert.equal((await settings('remove', target('ledger',bill))).status,400)
+  assert.equal((await settings('edit',{...target('ledger',bill),title:'Edit',amount:'15'})).status,400)
+  const r = await api(adminCookie,{action:'portal',type:'ledger',target:ids.studentOne,
+    entry:'Payment',title:'Payment test',amount:'500',reference:'ST-001'})
+  assert.equal(r.status,200)
+  const row = (await records('ledger')).find(x=>x.reference==='ST-001')
+  const values = {...target('ledger',row),title:'Corrected',amount:'800',reference:'ST-002'}
+  assert.equal((await settings('edit',{...values,amount:'-1'})).status,400)
+  assert.equal((await settings('edit',values)).status,200)
+  const updated = (await records('ledger')).find(x=>x.id===row.id)
+  assert.equal(updated.amount,800)
+  assert.equal(updated.owner,ids.studentOne)
+  assert.equal((await settings('remove',target('ledger',updated))).status,200)
+  assert.ok(!(await records('ledger')).some(x=>x.reference==='ST-002'))
+})
+
+test('cleanup removes only selected records and revokes an unused account session', async () => {
+  const op = async (kind, row) => settings('remove', target(kind,row))
+  await account('add', 'Test Spare', 'spare@example.test', 'Student')
+  const cookie = await login('spare@example.test')
+  const user = (await get(cookie)).me
+  const unused = (await records('account')).find(x => x.id===user.id)
+  assert.equal((await op('account', unused)).status, 200)
+  assert.ok(!(await get(adminCookie)).portal.some(x=>x.owner===user.id && x.kind==='profile'))
+  await account('add','Next account','next@example.test','Student')
+  assert.ok(!(await get(cookie)).me)
+  const course = ids.LAN101
+  const upload = await api(lecturerCookie,{action:'portal',type:'file',course,filename:'demo.txt',content:Buffer.from('Test').toString('base64')})
+  assert.equal(upload.status,200)
+  const [file] = await records('file')
+  assert.equal((await op('file',file)).status,200)
+  assert.equal((await records('file')).length,0)
+  const fileResponse = await fetch(base+'/download/'+file.id,{headers:{cookie:adminCookie}})
+  assert.equal(fileResponse.status,403)
+  assert.equal((await api(adminCookie,{action:'portal',type:'notice',title:'Test announcement'})).status,200)
+  const [notice] = await records('notice')
+  assert.equal((await settings('edit',{...target('notice',notice),title:'New announcement'})).status,200)
+  assert.ok((await get(studentOneCookie)).portal.some(x=>x.title==='New announcement'))
+  assert.equal((await op('notice',(await records('notice'))[0])).status,200)
+  for(const kind of ['enrollment','post','bulletin','slot']) assert.ok(Array.isArray(await records(kind)))
+})
+
+test('cleanup, settings, reset, recovery and session revocation', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { mkdir, rename, writeFile, unlink } = await import('node:fs/promises')
+  const site = { name:'Test University',location:'Demo',signup:false }
+  assert.equal((await settings('preferences',site)).status,200)
+  assert.deepEqual((await get('')).site,site)
+  assert.equal((await api('',{action:'register',email:'test@example.test',name:'Test',password})).status,403)
+  const old = (await records('history'))[0]
+  assert.equal((await settings('remove',target('history',old))).status,200)
+  assert.ok(!(await records('history')).some(x=>x.version===old.version))
+  assert.equal((await settings('clear',{password})).status,400)
+  assert.equal((await settings('clear',{password,confirmation:'CLEAR'})).status,200)
+  assert.equal((await records('history')).length,1)
+  assert.equal((await settings('reset',{password,confirmation:'CLEAR'})).status,400)
+  assert.equal((await settings('reset',{password:'bad',confirmation:'RESET'})).status,400)
+  const folder = join(directory,'backup-campuslearn')
+  await mkdir(folder,{recursive:true})
+  await rename(folder,folder+'-old')
+  await writeFile(folder,'Simulate unavailable backup directory')
+  const reset = () => settings('reset',{password,confirmation:'RESET'})
+  assert.equal((await reset()).status,500)
+  assert.ok((await get(studentOneCookie)).me)
+  await unlink(folder)
+  const before = await get(adminCookie)
+  assert.equal((await settings('backup',{password})).status,200)
+  const result = await reset()
+  assert.equal(result.status,200,JSON.stringify(result.data))
+  const backup = new DatabaseSync(join(directory,result.data.file),{readOnly:true})
+  try {
+    assert.equal(backup.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+    assert.equal(backup.prepare('SELECT COUNT(*) n FROM users').get().n,before.users.length)
+    assert.equal(backup.prepare('SELECT COUNT(*) n FROM units').get().n,before.units.length)
+    assert.equal(backup.prepare('SELECT COUNT(*) n FROM marks').get().n,before.academic.grades.length)
+  } finally {backup.close()}
+  const afterReset = await get(adminCookie)
+  assert.deepEqual(afterReset.site,site)
+  assert.equal(afterReset.users.length,1)
+  assert.equal(afterReset.me.role,'Admin')
+  for (const name of ['units','courses','portal','roster','history','blocks','requests'])
+    assert.equal(afterReset[name].length,0)
+  assert.equal(afterReset.academic.grades.length,0)
+  assert.equal(afterReset.events.length,1)
+  await account('add','Replacement Lecturer','second@example.test','Lecturer')
+  assert.ok(!(await get(lecturerCookie)).me)
+  assert.ok(!(await get(studentOneCookie)).me)
+  assert.ok(await login('admin@example.test'))
+})

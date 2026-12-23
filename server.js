@@ -1,3 +1,4 @@
+import { adminTools } from './admin.js'
 import express from 'express'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
@@ -11,7 +12,8 @@ await build({
   outfile: 'public/app.js',
   define: { 'process.env.NODE_ENV': '"production"' },
 })
-const db = new DatabaseSync(process.env.CAMPUS_DB_PATH || 'campus.db'),
+const databasePath = process.env.CAMPUS_DB_PATH || 'campus.db',
+  db = new DatabaseSync(databasePath),
   app = express(),
   sessions = new Map()
 const query = (q) => db.prepare(q),
@@ -1318,6 +1320,31 @@ function modular(me, b, res) {
   res.json({})
 }
 
+const settings = adminTools({
+  db,
+  databasePath,
+  one,
+  all,
+  run,
+  atom,
+  log,
+  sessions,
+  verify(id, password) {
+    const user = one(
+      "SELECT salt,hash FROM users WHERE id=? AND role='Admin' AND disabled=0",
+      id,
+    )
+    return (
+      user &&
+      typeof password === 'string' &&
+      timingSafeEqual(
+        scryptSync(password, user.salt, 64),
+        Buffer.from(user.hash, 'hex'),
+      )
+    )
+  },
+})
+
 app.all('/api', (req, res) => {
   res.set('Cache-Control', 'no-store')
   const fail = (message) => res.status(400).json({ message })
@@ -1335,7 +1362,8 @@ app.all('/api', (req, res) => {
           )
         : all('SELECT * FROM courses WHERE teacher=?', me.id)
   if (req.method === 'GET') {
-    if (!me) return res.json({ setup })
+    const site = settings.site()
+    if (!me) return res.json({ setup, site })
     const courses = visible().filter((c) => !student || c.joined)
     for (const c of courses) {
       if (me.role !== 'Student')
@@ -1360,6 +1388,7 @@ app.all('/api', (req, res) => {
     }
     return res.json({
       me,
+      site,
       courses,
       ...moduleData(me),
       academic: academicData(me, courses),
@@ -1391,6 +1420,13 @@ app.all('/api', (req, res) => {
     res.clearCookie('campus')
     return res.json({})
   }
+  if (action === 'register' && !settings.site().signup)
+    return res
+      .status(403)
+      .json({
+        message:
+          'Student self-registration is closed. Contact an administrator.',
+      })
   if (['login', 'register', 'setup'].includes(action)) {
     if (
       !/^\S+@\S+\.\S+$/.test(email) ||
@@ -1438,6 +1474,7 @@ app.all('/api', (req, res) => {
     return res.json({})
   }
   if (!me) return fail('Please refresh and sign in.')
+  if (action === 'settings') return settings.manage(me, key, req.body, res)
   if (action === 'academic') return manageAcademic(me, req.body, res)
   if (['admit', 'block', 'requestBlocks', 'reviewBlocks'].includes(action))
     return modular(me, req.body, res)
@@ -1487,16 +1524,39 @@ app.all('/api', (req, res) => {
           ))
     )
       return fail('Choose a valid parent.')
+    const names = (kind === 'Department' ? body.split(/\r?\n/) : [body])
+      .map((name) => name.trim())
+      .filter(Boolean)
     if (
-      !run(
-        'INSERT OR IGNORE INTO units(kind,parent,title) VALUES(?,?,?)',
+      !names.length ||
+      names.length > 100 ||
+      names.some((n) => n.length > 160 || /[\r\n]/.test(n))
+    )
+      return fail('Use 1–100 names, each up to 160 characters.')
+    const seen = new Set(
+      all(
+        'SELECT title FROM units WHERE kind=? AND parent=?',
         kind,
         parent,
-        body,
-      ).changes
+      ).map((u) => u.title.toLowerCase()),
     )
-      return fail('Already exists.')
-    log('Added ' + kind.toLowerCase() + ': ' + body)
+    for (const name of names) {
+      const key = name.toLowerCase()
+      if (seen.has(key))
+        return fail('Duplicate name: ' + name + '. Nothing was added.')
+      seen.add(key)
+    }
+    atom(() => {
+      for (const name of names) {
+        run(
+          'INSERT INTO units(kind,parent,title) VALUES(?,?,?)',
+          kind,
+          parent,
+          name,
+        )
+        log('Added ' + kind.toLowerCase() + ': ' + name)
+      }
+    })
   } else if (admin && ['add', 'edit'].includes(action)) {
     if (
       !name ||

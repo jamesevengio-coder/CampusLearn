@@ -1,3 +1,4 @@
+import { AdminSettings, DepartmentForm } from './AdminSettings.jsx'
 import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -26,6 +27,7 @@ import {
   Search,
   ArrowUpRight,
   Activity,
+  Settings,
   Building2,
   RefreshCw,
 } from 'lucide-react'
@@ -37,13 +39,15 @@ function Brand() {
     </strong>
   )
 }
-function Landing({ me, setup }) {
+function Landing({ me, setup, site }) {
   const url = me ? '/' + me.role.toLowerCase() + '/dashboard' : '/login'
   return (
     <div className="landing">
       <div className="mast">
         <Brand />
-        {!me && !setup && <a href="/register">Register as a student</a>}
+        {!me && !setup && site.signup && (
+          <a href="/register">Register as a student</a>
+        )}
         <a className="cta" href={url}>
           {me ? 'My dashboard' : setup ? 'Set up CampusLearn' : 'Sign in'}{' '}
           <ArrowRight size={17} />
@@ -51,7 +55,9 @@ function Landing({ me, setup }) {
       </div>
       <div className="hero">
         <div>
-          <small>Victoria University · Kampala</small>
+          <small>
+            {site.name} · {site.location}
+          </small>
           <h1>
             Your campus.
             <br />
@@ -61,15 +67,20 @@ function Landing({ me, setup }) {
             Find your courses, share learning materials and follow your progress
             from assignment to final grade.
           </p>
-          <a className="cta" href={me || setup ? url : '/register'}>
+          <a
+            className="cta"
+            href={me || setup || !site.signup ? url : '/register'}
+          >
             {me
               ? 'Continue to dashboard'
               : setup
                 ? 'Create administrator'
-                : 'Create student account'}{' '}
+                : site.signup
+                  ? 'Create student account'
+                  : 'Sign in'}{' '}
             <ArrowRight size={18} />
           </a>
-          {!me && !setup && (
+          {!me && !setup && site.signup && (
             <p className="staff">
               Lecturers and administrators can <a href="/login">sign in here</a>
               .
@@ -1003,7 +1014,7 @@ function Portal({ data, page, go, send, E }) {
   if (page === 'Financial statement' && receipt)
     return (
       <article>
-        <small>Victoria University · CampusLearn</small>
+        <small>{data.site.name} · CampusLearn</small>
         <h3>Payment receipt #{receipt.id}</h3>
         <p>
           {name(who)} · {profile.registration || profile.access}
@@ -2932,6 +2943,7 @@ function App() {
         return location.replace('/')
       }
       await load()
+      return true
     } catch {
       E('Connection lost. Refresh to check your changes.')
     }
@@ -2954,12 +2966,12 @@ function App() {
   if (!me && setup === undefined)
     return alert || <main>Opening CampusLearn…</main>
   if (['/', '/index.html'].includes(location.pathname))
-    return <Landing me={me} setup={setup} />
+    return <Landing me={me} setup={setup} site={data.site} />
   if (!me) {
-    const action = setup ? 'setup' : mode,
+    const action = setup ? 'setup' : data.site.signup ? mode : 'login',
       title = setup
         ? 'Create administrator'
-        : mode === 'login'
+        : action === 'login'
           ? 'Sign in'
           : 'Register as a student'
     return (
@@ -2967,7 +2979,9 @@ function App() {
         <aside>
           <Brand />
           <div>
-            <small>VICTORIA UNIVERSITY · KAMPALA</small>
+            <small>
+              {data.site.name} · {data.site.location}
+            </small>
             <h1>
               Your campus,
               <br />
@@ -3010,7 +3024,7 @@ function App() {
               <ArrowRight size={18} />
             </button>
             {alert}
-            {!setup && (
+            {!setup && data.site.signup && (
               <button
                 type="button"
                 className="link"
@@ -3197,6 +3211,7 @@ function App() {
                   'Enrollments',
                   'Reports',
                   'Activity',
+                  'Settings',
                 ]
               : []),
             ...(student || admin
@@ -3258,6 +3273,7 @@ function App() {
             {nav('Enrollments', ClipboardList)}
             {nav('Reports', ClipboardList)}
             {nav('Activity', Activity)}
+            {nav('Settings', Settings)}
           </>
         )}
         {(admin || student) && (
@@ -3313,7 +3329,7 @@ function App() {
           >
             <PanelLeft />
           </button>
-          <b>Victoria University</b>
+          <b className="siteName">{data.site.name}</b>
           <button className="icon" title="Refresh" onClick={load}>
             <RefreshCw />
           </button>
@@ -3363,6 +3379,9 @@ function App() {
               </button>
             )}
           </div>
+          {admin && page === 'Settings' && (
+            <AdminSettings {...{ data, load, go, dark }} setDark={D} />
+          )}
           <Office key={'office' + page} {...{ data, page, send, go }} />
           <Modules key={'mods' + page} {...{ data, page, send, go }} />
           <Portal key={page} {...{ data, page, go, send, E }} />
@@ -3597,20 +3616,28 @@ function App() {
               return (
                 <article key={kind}>
                   <h3>{kind}</h3>
-                  <form className="grid" onSubmit={submit('unit', { kind })}>
-                    {j > 0 && (
-                      <select required name="parent">
-                        <option value="">
-                          Choose {j === 1 ? 'faculty' : 'department'}
-                        </option>
-                        {list(parents, (u) => path(u.id))}
-                      </select>
-                    )}
-                    <input name="body" required placeholder={kind + ' name'} />
-                    <button disabled={j > 0 && !parents.length}>
-                      Add {kind.toLowerCase()}
-                    </button>
-                  </form>
+                  {kind === 'Department' ? (
+                    <DepartmentForm faculties={parents} send={send} />
+                  ) : (
+                    <form className="grid" onSubmit={submit('unit', { kind })}>
+                      {j > 0 && (
+                        <select required name="parent">
+                          <option value="">
+                            Choose department
+                          </option>
+                          {list(parents, (u) => path(u.id))}
+                        </select>
+                      )}
+                      <input
+                        name="body"
+                        required
+                        placeholder={kind + ' name'}
+                      />
+                      <button disabled={j > 0 && !parents.length}>
+                        Add {kind.toLowerCase()}
+                      </button>
+                    </form>
+                  )}
                   {byKind(kind).map((u) => (
                     <p key={u.id}>{path(u.id)}</p>
                   ))}
