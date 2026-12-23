@@ -1563,3 +1563,139 @@ article > label + h3 {
     min-width: 0 !important;
   }
 }
+
+/* Administrator settings and academic entry */
+.siteName {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.departmentBatch {
+  grid-template-columns: 1fr 1.5fr auto;
+  align-items: end;
+}
+.departmentBatch textarea,
+.adminSettings textarea {
+  display: block;
+  margin-top: 6px;
+  resize: vertical;
+}
+.adminSettings,
+.adminSettings article,
+.settingLine > div,
+.departmentBatch label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settingsTabs,
+.settingButtons,
+.settingLine,
+.checkLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.settingsTabs {
+  margin-bottom: 22px;
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.settingsTabs button {
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  min-height: 44px;
+}
+.settingsTabs button[aria-pressed='true'] {
+  background: #2457dc;
+  color: white;
+}
+.adminSettings form > button {
+  justify-self: start;
+}
+.adminSettings article > p,
+.adminSettings .settingsHint,
+.adminSettings details {
+  margin: 16px 0;
+}
+.adminSettings form p {
+  margin: 0;
+}
+.checkLine input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #2457dc;
+}
+.adminSettings .checkLine {
+  flex-wrap: nowrap;
+}
+.settingsLinks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 6px 28px;
+}
+.settingsLinks .link {
+  justify-content: space-between;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.settingLine {
+  justify-content: space-between;
+}
+.settingLine > div:first-child {
+  flex: 1 1 250px;
+}
+.settingLine h3 {
+  margin: 12px 0;
+}
+.settingButtons {
+  gap: 20px;
+}
+.adminSettings .removeLink {
+  background: transparent;
+  color: #b12c30;
+  padding: 8px 0;
+}
+.dark .adminSettings .removeLink {
+  color: #ffb6b6;
+}
+.adminSettings .dangerButton {
+  background: #ae2532;
+}
+.adminSettings .resetPanel {
+  border: 1px solid #d98288;
+}
+.adminSettings summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 600;
+}
+.settingsSuccess {
+  padding: 14px;
+  background: #ddf5ea;
+  color: #08563e;
+  border-radius: 10px;
+  margin-bottom: 16px;
+}
+@media (max-width: 800px) {
+  .departmentBatch {
+    grid-template-columns: 1fr;
+  }
+  .settingsTabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .settingsTabs button {
+    padding: 8px 4px;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .adminSettings .grid {
+    grid-template-columns: 1fr;
+  }
+}
