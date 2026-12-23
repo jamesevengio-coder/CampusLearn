@@ -42,3 +42,9 @@ These findings are an initial code review, not a complete penetration test. Each
 ## Development rule
 
 Work on feature branches and submit pull requests to `main`. Do not deploy directly from an unreviewed development branch. Do not use real student information in issue reports or test fixtures.
+
+## Codespaces browser forwarding
+
+The web client sends its page origin in a custom header on same-origin JSON writes. If a proxy replaces Origin with loopback or drops it, the server requires the exact configured Codespace page plus same-origin Fetch Metadata or, when that metadata is absent, the matching HTTPS referrer. An explicit cross-site signal is rejected. Forwarded sessions use Secure cookies even when the proxy reports HTTP loopback.
+
+These are browser request checks. They do not authenticate clients. Keep CORS disabled, keep the port private and preserve the independent session and role checks.

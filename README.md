@@ -31,3 +31,16 @@ See [Academic workflow](ACADEMIC_GUIDE.md) for detailed testing instructions. Th
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Use feature branches and pull requests.
+
+## If setup or sign-in fails in Codespaces
+
+Open the private port in a separate browser tab. After updating the code, restart the server and hard-refresh the tab so the browser uses the rebuilt JavaScript. The bracketed code in a rejected request helps identify what to check.
+
+| Code | Next check |
+| --- | --- |
+| REFRESH | Reload the latest app bundle before submitting again. |
+| PAGE | Verify the tab belongs to this Codespace and the port running CampusLearn. |
+| CONFIG | Check that the server runs inside Codespaces with CODESPACES set to true, CODESPACE_NAME and GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN available. |
+| SITE, ORIGIN or CONTEXT | Open the forwarded URL directly instead of an embedded preview. If it persists, report only the code. |
+
+Keep the port private. Never share passwords, cookies or an environment dump for troubleshooting.
