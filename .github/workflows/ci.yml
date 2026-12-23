@@ -1,0 +1,36 @@
+name: CampusLearn CI
+
+on:
+  push:
+    branches:
+      - main
+      - "build/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Validate application build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check server JavaScript syntax
+        run: node --check server.js
+
+      - name: Bundle the React application
+        run: npx esbuild app.jsx --bundle --minify --outfile=/tmp/campuslearn-app.js --define:process.env.NODE_ENV='"production"'
