@@ -132,9 +132,13 @@ before(async () => {
       action: 'block', unit: course.id, teacher: ids.lecturer, programme: ids.programme,
       level: 1, semester: 1, code, credits: 3, start, finish,
     })
-    ids[code] = course.id
     if (code === 'OVL101') ids.overlapResult = scheduled
-    else assert.equal(scheduled.status, 200, JSON.stringify(scheduled.data))
+    else {
+      assert.equal(scheduled.status, 200, JSON.stringify(scheduled.data))
+      const offering = (await get(adminCookie)).courses.find((x) => x.block?.code === code)
+      assert.ok(offering, `scheduled offering ${code} should be visible`)
+      ids[code] = offering.id
+    }
   }
 })
 
