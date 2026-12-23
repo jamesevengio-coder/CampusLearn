@@ -8,13 +8,14 @@ import { join } from 'node:path'
 let directory, server, base, adminCookie, lecturerCookie, studentOneCookie, studentTwoCookie
 let ids = {}
 
-async function api(cookie, body, origin = base) {
+async function api(cookie, body, origin = base, headers = {}) {
   const response = await fetch(base + '/api', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       ...(origin ? { origin } : {}),
       ...(cookie ? { cookie } : {}),
+      ...headers,
     },
     body: JSON.stringify(body),
   })
@@ -37,10 +38,10 @@ async function account(action, name, email, role) {
   })
   assert.equal(result.status, 200, JSON.stringify(result.data))
 }
-async function login(email, origin = base) {
+async function login(email, origin = base, headers = {}) {
   const response = await fetch(base + '/api', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin },
+    headers: { 'content-type': 'application/json', origin, ...headers },
     body: JSON.stringify({
       action: 'login',
       email,
@@ -49,7 +50,8 @@ async function login(email, origin = base) {
   })
   assert.equal(response.status, 200)
   const cookie = response.headers.get('set-cookie')
-  assert.equal(cookie.includes('; Secure'), origin.startsWith('https:'))
+  const pageOrigin = headers['x-campuslearn-origin'] ?? origin
+  assert.equal(cookie.includes('; Secure'), pageOrigin.startsWith('https:'))
   return cookie.split(';')[0]
 }
 
@@ -100,7 +102,10 @@ before(async () => {
     assert.equal(rejected.status, 400, String(origin))
   }
   assert.equal((await get('')).setup, true)
-  const setup = await api('', setupBody, forwarded)
+  const setup = await api('', setupBody, `https://localhost:${port}`, {
+    'x-campuslearn-origin': forwarded,
+    referer: forwarded + '/login',
+  })
   assert.equal(setup.status, 200, JSON.stringify(setup.data))
   adminCookie = await login('admin@example.test')
 
@@ -172,6 +177,39 @@ after(async () => {
     await new Promise((resolve) => server.once('exit', resolve))
   }
   if (directory) await rm(directory, { recursive: true, force: true })
+})
+
+test('forwarded page survives loopback rewriting and missing Origin', async () => {
+  const { port } = new URL(base)
+  const page = `https://course-demo-${port}.forward.example.test`
+  const headers = { 'x-campuslearn-origin': page, 'sec-fetch-site': 'same-origin' }
+  const cookie = await login('admin@example.test', base, headers)
+  assert.equal((await get(cookie)).me.role, 'Admin')
+  const logout = await api(cookie, { action: 'logout' }, null, headers)
+  assert.equal(logout.status, 200)
+  assert.equal((await get(cookie)).me, undefined)
+})
+
+test('forwarding checks reject mismatched pages and cross-site requests', async () => {
+  const { port } = new URL(base)
+  const page = `https://course-demo-${port}.forward.example.test`
+  const marker = { 'x-campuslearn-origin': page }
+  const same = { ...marker, 'sec-fetch-site': 'same-origin' }
+  const other = 'https://different.example.test'
+  for (const [origin, headers] of [
+    [base, { ...marker, 'sec-fetch-site': 'cross-site' }],
+    [page, { ...marker, 'sec-fetch-site': 'same-site' }],
+    [base, { ...same, 'x-campuslearn-origin': other }],
+    [other, same],
+    ['null', same],
+    [null, marker],
+    [null, { ...marker, referer: page + '.example.org/login' }],
+    [null, { 'sec-fetch-site': 'same-origin' }],
+  ]) {
+    const res = await api(adminCookie, { action: 'logout' }, origin, headers)
+    assert.equal(res.status, 400)
+    assert.equal((await get(adminCookie)).me.role, 'Admin')
+  }
 })
 
 test('login works through the private forwarding origin and localhost', async () => {

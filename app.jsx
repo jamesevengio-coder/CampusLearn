@@ -2911,7 +2911,10 @@ function App() {
     try {
       const r = await fetch('/api', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CampusLearn-Origin': window.location.origin,
+        },
         body: JSON.stringify({ action, ...values }),
       })
       if (!r.ok) {

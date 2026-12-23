@@ -40,16 +40,39 @@ const log = (detail) =>
   run('INSERT INTO events(detail,at) VALUES(?,?)', detail, Date.now())
 const token = () => randomBytes(32).toString('hex')
 const port = Number(process.env.PORT || 3000)
-const allowedOrigins = new Set([
+const localOrigins = new Set([
   'http://localhost:' + port,
   'http://127.0.0.1:' + port,
 ])
-// Only trust the current forwarding address, never a browser-supplied host.
-const { CODESPACES, CODESPACE_NAME, GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN } = process.env
-if (CODESPACES === 'true' && CODESPACE_NAME && GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN) {
-  allowedOrigins.add(
-    `https://${CODESPACE_NAME}-${port}.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}`,
-  )
+const {
+  CODESPACES,
+  CODESPACE_NAME,
+  GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: forwardingDomain,
+} = process.env
+const forwardedOrigin =
+  CODESPACES === 'true' && CODESPACE_NAME && forwardingDomain
+    ? `https://${CODESPACE_NAME}-${port}.${forwardingDomain}`.toLowerCase()
+    : null
+
+// A forwarding proxy may replace Origin with its loopback address. The
+// browser helper reports the page origin independently. Keep CORS disabled.
+function checkWriteOrigin(req) {
+  const { origin, referer } = req.headers
+  const page = req.get('X-CampusLearn-Origin')
+  const site = req.get('Sec-Fetch-Site')
+  if (site && site !== 'same-origin') return { error: 'SITE' }
+  if (localOrigins.has(origin) && (!page || page === origin))
+    return { secure: false }
+  if (!forwardedOrigin) return { error: 'CONFIG' }
+  if (page && page !== forwardedOrigin) return { error: 'PAGE' }
+  if (origin === forwardedOrigin) return { secure: true }
+
+  const loopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/
+  if (origin !== undefined && !loopback.test(origin)) return { error: 'ORIGIN' }
+  if (page !== forwardedOrigin) return { error: 'REFRESH' }
+  if (site !== 'same-origin' && !referer?.startsWith(forwardedOrigin + '/'))
+    return { error: 'CONTEXT' }
+  return { secure: true }
 }
 app.use(express.static('public'), express.json({ limit: '18mb' }))
 function identity(req) {
@@ -1352,8 +1375,11 @@ app.all('/api', (req, res) => {
   }
   if (req.method !== 'POST' || !req.is('application/json'))
     return fail('Expected a JSON POST request.')
-  if (!allowedOrigins.has(req.headers.origin))
-    return fail('Open CampusLearn on localhost or its private Codespaces port.')
+  const source = checkWriteOrigin(req)
+  if (source.error)
+    return fail(
+      'Reopen CampusLearn in its own browser tab and refresh. [' + source.error + ']',
+    )
   const { action, password = '', role, kind } = req.body
   const field = (k) => String(req.body[k] ?? '').trim()
   const email = field('email').toLowerCase(),
@@ -1405,7 +1431,7 @@ app.all('/api', (req, res) => {
     sessions.set(sid, { id: u.id, until: Date.now() + 28800000 })
     res.cookie('campus', sid, {
       httpOnly: true,
-      secure: req.headers.origin.startsWith('https://'),
+      secure: source.secure,
       sameSite: 'strict',
       maxAge: 28800000,
     })
